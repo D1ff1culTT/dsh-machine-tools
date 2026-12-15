@@ -1,0 +1,8 @@
+# Installed dependencies (the harness provides the @deepseek-ai/* runtime peers).
+node_modules/
+
+# Local ledger snapshots and lock leftovers.
+*.log
+*.lock
+.DS_Store
+Thumbs.db
