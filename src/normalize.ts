@@ -11,6 +11,18 @@ import type { ToolDraft, ToolEntry, ToolKind, ToolPatch } from './types.js'
 /** Longest accepted id; a longer slug is truncated before uniqueness is resolved. */
 const MAX_ID_LENGTH = 64
 
+/**
+ * Keys that are unsafe as a plain-object index: reading `entries[id]` for one
+ * of these would hit `Object.prototype` instead of an own entry, so a
+ * declaration named "constructor" would be misread as "already exists" and a
+ * PATCH could write a stub entry that later fails to parse.
+ */
+const RESERVED_IDS = new Set([
+  '__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty',
+  'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', '__defineGetter__',
+  '__defineSetter__', '__lookupGetter__', '__lookupSetter__',
+])
+
 /** Longest accepted summary; the prompt is a summary surface, not a document. */
 export const MAX_SUMMARY_LENGTH = 500
 
@@ -31,6 +43,12 @@ const MAX_TAGS = 12
 
 /**
  * Fold a display name into a stable, URL-safe ledger key.
+ *
+ * Letters and digits from any script are kept: a tool declared as "微信输入法"
+ * should get an id derived from its name, not collapse to the generic `tool`
+ * fallback that every other non-ASCII name would collide with. A name that
+ * would be an Object.prototype key is namespaced instead of used verbatim.
+ *
  * @param name - the declared name (or a preferred id).
  * @returns the normalized slug; `tool` when nothing usable remains.
  */
@@ -39,11 +57,23 @@ export function slugify(name: string): string {
     .trim()
     .toLowerCase()
     .replace(/^@/, '')
-    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
     .replace(/^[-.]+|[-.]+$/g, '')
     .slice(0, MAX_ID_LENGTH)
     .replace(/[-.]+$/g, '')
-  return slug === '' ? 'tool' : slug
+  const folded = slug === '' ? 'tool' : slug
+  // A reserved name keeps its meaning but is never usable as an own-property
+  // key; namespace it so the declaration is still persisted under a safe id.
+  return RESERVED_IDS.has(folded) ? `tool-${folded}` : folded
+}
+
+/**
+ * Whether a value may be used as an entry key without touching the prototype.
+ * @param id - candidate id (already a normalized slug).
+ * @returns true when the id is a safe own-property key.
+ */
+export function isSafeEntryId(id: string): boolean {
+  return id !== '' && !RESERVED_IDS.has(id)
 }
 
 /**

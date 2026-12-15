@@ -10,9 +10,6 @@
 /** The model-facing tool name. */
 export const TOOL_NAME = 'machine_tools'
 
-/** The plugin name stamped on injected context and loader diagnostics. */
-export const PLUGIN_NAME = 'dsh-machine-tools'
-
 /** The system-prompt section name. */
 export const SECTION_NAME = 'machine-tools:ledger'
 

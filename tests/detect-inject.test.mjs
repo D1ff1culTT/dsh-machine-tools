@@ -18,15 +18,18 @@ import { observeInstalls } from '../src/detect.ts'
  */
 function harness() {
   let listener
+  const warnings = []
   const ctx = {
     on(event, handler) {
       assert.equal(event, 'tools/result')
       listener = handler
       return () => { listener = undefined }
     },
+    logger: { warn: (...args) => { warnings.push(args.map(String).join(' ')) } },
   }
   return {
     ctx,
+    warnings,
     /**
      * Fire one tool result.
      * @param name - tool name.
@@ -38,7 +41,10 @@ function harness() {
       const injected = []
       const agent = {
         session: { id: options.sessionId ?? 'session-1' },
-        inject: (message) => { injected.push(message) },
+        inject: (message) => {
+          if (options.injectThrows !== undefined) throw new Error('agent disposed')
+          injected.push(message)
+        },
       }
       listener({ name, arguments: args, agent }, { isError: options.isError ?? false })
       return injected
@@ -102,4 +108,15 @@ test('the same install is reminded once per session', () => {
   assert.equal(fire('bash', { command: 'pip install requests' }).length, 0, 'duplicate suppressed')
   assert.equal(fire('bash', { command: 'pip install requests' }, { sessionId: 'session-2' }).length, 1,
     'a different session gets its own reminder')
+})
+
+test('a failed inject is reported, not silently swallowed', () => {
+  const { ctx, fire, warnings } = harness()
+  observeInstalls(ctx)
+  // A disposed agent throws from inject; the observer is advisory, so the call
+  // must not escape, but the failure must reach the log — swallowing it is how
+  // a rejected reminder (V4 source) hid for a whole release.
+  assert.doesNotThrow(() => fire('bash', { command: 'npm install -g x' }, { injectThrows: true }))
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /agent disposed/)
 })

@@ -13,7 +13,14 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
-const DSH = 'F:/DeepseekHarness/desktop/resources/app.asar/dsh/node_modules/@deepseek-ai'
+/**
+ * Root of the installed harness (the packaged desktop runtime by default).
+ * `DSH_CHECKOUT` overrides it; a source checkout uses its `packages/` tree,
+ * which this check resolves through `DSH_V4_DIR` instead when set.
+ */
+const checkout = process.env.DSH_CHECKOUT ?? 'F:/DeepseekHarness'
+const DSH = process.env.DSH_V4_DIR
+  ?? `${checkout}/desktop/resources/app.asar/dsh/node_modules/@deepseek-ai`
 
 // A plain Node process cannot read app.asar, so this check only runs under the
 // Electron binary (ELECTRON_RUN_AS_NODE=1). Skipping keeps `npm test` green on a

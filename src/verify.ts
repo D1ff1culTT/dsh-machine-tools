@@ -44,7 +44,12 @@ export async function verifyAll(store: LedgerStore, now: number): Promise<Verify
   // whole would resurrect an entry deleted meanwhile.
   const document = findings.length > 0 ? await store.applyAvailability(findings) : (await store.read())
   return {
-    checked: findings.map(finding => document.entries[finding.id]).filter((entry): entry is ToolEntry => entry !== undefined),
+    checked: findings
+      .map(finding => {
+        const entries = document.entries
+        return Object.hasOwn(entries, finding.id) ? entries[finding.id] : undefined
+      })
+      .filter((entry): entry is ToolEntry => entry !== undefined),
     total: Object.keys(document.entries).length,
   }
 }

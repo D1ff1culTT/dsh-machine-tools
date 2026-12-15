@@ -11,6 +11,26 @@ test('slugify folds names into stable keys', () => {
   assert.equal(slugify('A'.repeat(200)).length, 64)
 })
 
+test('slugify keeps non-ASCII names instead of collapsing them to `tool`', () => {
+  assert.equal(slugify('微信输入法'), '微信输入法')
+  assert.equal(slugify('播放器'), '播放器')
+  assert.notEqual(slugify('微信输入法'), slugify('播放器'))
+  assert.equal(slugify('C++ 编译器'), 'c-编译器')
+})
+
+test('slugify namespaces Object.prototype keys so they stay safe own keys', () => {
+  // Names that are still prototype members after lowercasing get the `tool-` prefix.
+  for (const name of ['constructor', '__proto__', 'prototype']) {
+    const id = slugify(name)
+    assert.notEqual(id, name, name)
+    assert.equal(id, `tool-${name}`, `${name} -> ${id}`)
+  }
+  // Mixed-case members fold to lowercase and are then just ordinary names:
+  // `tostring` is not a member of Object.prototype, so no prefix is needed.
+  assert.equal(slugify('toString'), 'tostring')
+  assert.equal(slugify('hasOwnProperty'), 'hasownproperty')
+})
+
 test('normalizeKind closes the union', () => {
   assert.equal(normalizeKind('cli'), 'cli')
   assert.equal(normalizeKind('nonsense'), 'other')

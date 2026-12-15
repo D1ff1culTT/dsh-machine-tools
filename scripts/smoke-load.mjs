@@ -150,9 +150,11 @@ async function runtimeVersionOf() {
   const explicit = process.env.DSH_RUNTIME_VERSION
   if (explicit !== undefined && explicit !== '') return explicit
   const candidates = [
-    'F:/DeepseekHarness/desktop/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-tools/package.json',
+    process.env.DSH_DESKTOP_ASAR !== undefined
+      ? join(process.env.DSH_DESKTOP_ASAR, 'dsh', 'node_modules', '@deepseek-ai', 'dsh-tools', 'package.json')
+      : undefined,
     join(fallbackSource, '@deepseek-ai', 'dsh-tools', 'package.json'),
-  ]
+  ].filter(candidate => candidate !== undefined)
   for (const candidate of candidates) {
     try {
       return JSON.parse(await readFile(candidate, 'utf8')).version

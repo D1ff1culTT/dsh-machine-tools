@@ -100,12 +100,13 @@ dsh plugin --profile desktop add link:F:/path/to/dsh-machine-tools
   config:
     file: machine-tools/ledger.json   # 相对 $DSH_HOME；也可给绝对路径
     detectInstalls: true              # 识别安装命令并提醒声明
-    routePrefix: /machine-tools       # 左侧栏对话框的 API 前缀
     prompt:
       enabled: true
       maxEntries: 25                  # 提示词里最多列多少条
       maxChars: 4000                  # 提示词正文的字符上限
 ```
+
+> API 前缀固定是 `/machine-tools`，不做配置：浏览器端 bundle 只能调用一个写死的同源路径，没有跨版本的注入通道把 user 配置送到页面。
 
 ## 模型怎么用
 
@@ -136,6 +137,8 @@ After you install or configure a tool in this session, call `machine_tools` with
 | `update` | 按 id 修改；`install`/`path` 等字段传空字符串表示清空 |
 | `remove` | 删除；必须带 `confirm: true` |
 | `verify` | 重新探测已记录的路径/单 token 命令是否还在本机 |
+
+条目的 `id` 由 `name` 折叠得到（小写、非字母数字转 `-`）；中文名按原字符保留（如「微信输入法」的 id 就是 `微信输入法`）。少数会撞上 `Object.prototype` 成员的名字（`constructor`、`__proto__` 等）会被加上 `tool-` 前缀。
 
 ## 界面
 

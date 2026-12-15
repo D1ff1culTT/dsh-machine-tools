@@ -287,7 +287,8 @@ export function registerTool(ctx: Context, store: LedgerStore): void {
         })
         if (Object.keys(patch).length === 0) {
           const current = await store.read()
-          const existing = current.entries[id]
+          // Own-property lookup: `entries.constructor` is a function, not an entry.
+          const existing = Object.hasOwn(current.entries, id) ? current.entries[id] : undefined
           if (existing === undefined) {
             throw new Error(`no ledger entry with id ${JSON.stringify(args.id)}; use action "list" to see ids`)
           }

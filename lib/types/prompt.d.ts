@@ -28,10 +28,15 @@ export interface RenderOptions {
 }
 /**
  * Collapse every whitespace run (including newlines) to one space.
+ *
+ * The ledger is user-editable JSON: the parser rejects a non-string field, but
+ * this runs on every prompt assembly and a crash here would take down the whole
+ * request, so it coerces instead of trusting the static type.
+ *
  * @param value - raw text from the ledger.
  * @returns one line with no embedded newlines.
  */
-export declare function singleLine(value: string): string;
+export declare function singleLine(value: unknown): string;
 /**
  * One line for an entry: name, kind, version, summary, and how to get it.
  * @param entry - the ledger entry.

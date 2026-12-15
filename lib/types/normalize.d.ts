@@ -15,10 +15,22 @@ export declare const MAX_INSTALL_LENGTH = 2000;
 export declare const MAX_NAME_LENGTH = 120;
 /**
  * Fold a display name into a stable, URL-safe ledger key.
+ *
+ * Letters and digits from any script are kept: a tool declared as "微信输入法"
+ * should get an id derived from its name, not collapse to the generic `tool`
+ * fallback that every other non-ASCII name would collide with. A name that
+ * would be an Object.prototype key is namespaced instead of used verbatim.
+ *
  * @param name - the declared name (or a preferred id).
  * @returns the normalized slug; `tool` when nothing usable remains.
  */
 export declare function slugify(name: string): string;
+/**
+ * Whether a value may be used as an entry key without touching the prototype.
+ * @param id - candidate id (already a normalized slug).
+ * @returns true when the id is a safe own-property key.
+ */
+export declare function isSafeEntryId(id: string): boolean;
 /**
  * Coerce a free-form kind to the closed union, defaulting to `other`.
  * @param value - candidate kind.

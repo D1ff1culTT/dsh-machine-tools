@@ -8,18 +8,21 @@
  */
 import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const steps = []
 
 /**
- * The TypeScript compiler this checkout builds with. It is not a dependency of
- * the plugin (the harness provides the types), so a checkout without a local
+ * The harness checkout this machine builds against. Not a dependency of the
+ * plugin (the harness provides the types), so a checkout without a local
  * install points at one explicitly.
  */
-const tsc = process.env.TSC_ENTRY ?? 'F:/DeepseekHarness/node_modules/typescript/bin/tsc'
+const dshCheckout = process.env.DSH_CHECKOUT ?? 'F:/DeepseekHarness'
+
+/** The TypeScript compiler this checkout builds with. */
+const tsc = process.env.TSC_ENTRY ?? join(dshCheckout, 'node_modules', 'typescript', 'bin', 'tsc')
 
 /** `--import` accepts module specifiers, and a Windows drive path is not one. */
 const hook = pathToFileURL(join(root, 'tests', 'register-hook.mjs')).href

@@ -87,9 +87,13 @@ export function observeInstalls(ctx: Context): void {
         }],
         source: { kind: 'machine-tools', form: 'notice', summary: `install detected: ${hint.slice(0, 80)}` },
       }))
-    } catch {
+    } catch (error) {
       // The agent may have been disposed between the result and this observer;
-      // the reminder is advisory, so a disposed session just loses the nudge.
+      // the reminder is advisory. Anything else (for example a source the
+      // session format refuses) is a real defect, so surface it as a warning
+      // instead of losing it: a swallowed error is how a rejected reminder
+      // can go unnoticed for a whole release.
+      ctx.logger.warn(error instanceof Error ? error : new Error(String(error)))
     }
   })
 }

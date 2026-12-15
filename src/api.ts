@@ -22,6 +22,15 @@ import { verifyAll } from './verify.js'
 /** Largest accepted request body; a declaration is text, not an upload. */
 const MAX_BODY_BYTES = 64 * 1024
 
+/**
+ * The `session` query parameter of one request, when present.
+ * @param url - parsed request URL.
+ * @returns the session id, or undefined.
+ */
+function sessionOf(url: URL): string | undefined {
+  return url.searchParams.get('session') ?? undefined
+}
+
 /** One JSON response helper. */
 function sendJson(res: ServerResponse, status: number, value: unknown): void {
   const body = JSON.stringify(value)
@@ -46,9 +55,9 @@ function isLocal(req: IncomingMessage): boolean {
  * Read and parse a bounded JSON body.
  * @param req - incoming request.
  * @returns the parsed value.
- * @throws {Error} when the body is too large or not valid JSON.
+ * @throws {Error} when the body is too large, not valid JSON, or not an object.
  */
-async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
@@ -59,7 +68,11 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   }
   const text = Buffer.concat(chunks).toString('utf8')
   if (text.trim() === '') return {}
-  return JSON.parse(text)
+  const value: unknown = JSON.parse(text)
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('request body must be a JSON object')
+  }
+  return value as Record<string, unknown>
 }
 
 /** Ledger counters for the dialog header. */
@@ -113,7 +126,7 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
           return
         }
         const message = error instanceof Error ? error.message : String(error)
-        const isInput = /^(value is too long|`name` is required|`summary` is required|`name` cannot be empty|`summary` cannot be empty|request body too large)/.test(message)
+        const isInput = /^(value is too long|`name` is required|`summary` is required|`name` cannot be empty|`summary` cannot be empty|request body too large|request body must be a JSON object)/.test(message)
         if (isInput) {
           sendJson(res, 400, { error: message })
           return
@@ -135,11 +148,11 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
     handler: route(async (req, res) => {
       if (req.method === 'GET') {
         const url = new URL(req.url ?? '/', 'http://x')
-        const session = url.searchParams.get('session') ?? undefined
-        sendJson(res, 200, await view(session))
+        sendJson(res, 200, await view(sessionOf(url)))
         return
       }
       if (req.method === 'POST') {
+        const url = new URL(req.url ?? '/', 'http://x')
         const body = await readJsonBody(req) as Record<string, unknown>
         const draft = normalizeDraft({
           ...(typeof body.id === 'string' ? { id: body.id } : {}),
@@ -164,7 +177,7 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
           sendJson(res, 409, { error: `an entry with id "${draft.id}" already exists` })
           return
         }
-        sendJson(res, 200, await view(undefined))
+        sendJson(res, 200, await view(sessionOf(url)))
         return
       }
       sendJson(res, 405, { error: 'method not allowed' })
@@ -191,9 +204,10 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
         sendJson(res, 404, { error: 'no such entry' })
         return
       }
+      const session = sessionOf(url)
       if (req.method === 'GET') {
         const current = await store.read()
-        const entry = current.entries[id]
+        const entry = Object.hasOwn(current.entries, id) ? current.entries[id] : undefined
         if (entry === undefined) {
           sendJson(res, 404, { error: `no entry with id "${id}"` })
           return
@@ -218,7 +232,7 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
           sendJson(res, 404, { error: `no entry with id "${id}"` })
           return
         }
-        sendJson(res, 200, await view(undefined))
+        sendJson(res, 200, await view(session))
         return
       }
       if (req.method === 'DELETE') {
@@ -227,7 +241,7 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
           sendJson(res, 404, { error: `no entry with id "${id}"` })
           return
         }
-        sendJson(res, 200, await view(undefined))
+        sendJson(res, 200, await view(session))
         return
       }
       sendJson(res, 405, { error: 'method not allowed' })
@@ -243,7 +257,8 @@ export function registerApi(ctx: Context, store: LedgerStore, prefix: string): (
         return
       }
       await verifyAll(store, Date.now())
-      sendJson(res, 200, await view(undefined))
+      const url = new URL(req.url ?? '/', 'http://x')
+      sendJson(res, 200, await view(sessionOf(url)))
     }),
   }))
 

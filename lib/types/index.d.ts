@@ -35,8 +35,6 @@ export interface Config {
     };
     /** Whether successful install-shaped shell calls produce a declaration reminder. */
     detectInstalls: boolean;
-    /** Absolute HTTP route prefix for the sidebar dialog's API. */
-    routePrefix: string;
 }
 /** Schemastery validation for {@link Config}. */
 export declare const Config: z<Config>;

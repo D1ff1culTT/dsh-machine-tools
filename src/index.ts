@@ -52,8 +52,6 @@ export interface Config {
   }
   /** Whether successful install-shaped shell calls produce a declaration reminder. */
   detectInstalls: boolean
-  /** Absolute HTTP route prefix for the sidebar dialog's API. */
-  routePrefix: string
 }
 
 /** Schemastery validation for {@link Config}. */
@@ -65,7 +63,6 @@ export const Config: z<Config> = z.object({
     maxChars: z.natural().default(DEFAULT_MAX_CHARS),
   }).default({ enabled: true, maxEntries: DEFAULT_MAX_ENTRIES, maxChars: DEFAULT_MAX_CHARS }),
   detectInstalls: z.boolean().default(true),
-  routePrefix: z.string().default(ROUTE_PREFIX),
 })
 
 /**
@@ -84,28 +81,12 @@ function resolveLedgerFile(file: string): string {
 }
 
 /**
- * Validate the HTTP route prefix.
- * @param prefix - configured prefix.
- * @returns the prefix with exactly one leading slash and no trailing slash.
- * @throws {Error} when the value cannot be a route path.
- */
-function resolveRoutePrefix(prefix: string): string {
-  const trimmed = prefix.trim().replace(/\/+$/, '')
-  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
-  if (normalized === '/' || normalized.includes('?') || normalized.includes('#')) {
-    throw new Error(`routePrefix ${JSON.stringify(prefix)} is not a usable absolute path`)
-  }
-  return normalized
-}
-
-/**
  * Mount the ledger.
  * @param ctx - plugin context.
  * @param config - deployment choices.
  */
 export function apply(ctx: Context, config: Config): void {
   const file = resolveLedgerFile(config.file ?? DEFAULT_FILE)
-  const routePrefix = resolveRoutePrefix(config.routePrefix)
   const store = new LedgerStore(file)
 
   // The store's watcher and initial read are lifecycle-owned: disposal must
@@ -139,7 +120,7 @@ export function apply(ctx: Context, config: Config): void {
   // routes appear only in a Web assembly.
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(
-      () => registerApi(webCtx, store, routePrefix),
+      () => registerApi(webCtx, store, ROUTE_PREFIX),
       'machine-tools: ledger routes',
     )
   })

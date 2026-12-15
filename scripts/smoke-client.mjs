@@ -18,8 +18,28 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
 
-const harnessRequire = createRequire('F:/DeepseekHarness/packages/client/ui-primitives/package.json')
+/**
+ * The harness checkout supplying jsdom/react for this check. Falls back to a
+ * local install, so the script is usable on a machine without the checkout.
+ */
+const checkout = process.env.DSH_CHECKOUT ?? 'F:/DeepseekHarness'
+const jsdomAnchor = join(checkout, 'packages', 'client', 'ui-primitives', 'package.json')
+
+let harnessRequire
+try {
+  harnessRequire = createRequire(jsdomAnchor)
+  harnessRequire.resolve('jsdom')
+} catch {
+  try {
+    harnessRequire = createRequire(join(process.cwd(), 'package.json'))
+    harnessRequire.resolve('jsdom')
+  } catch {
+    console.log('smoke:client: skipped (no jsdom found; set DSH_CHECKOUT)')
+    process.exit(0)
+  }
+}
 const { JSDOM: JSDOMClass } = harnessRequire('jsdom')
 const React = harnessRequire('react')
 const ReactDOMClient = harnessRequire('react-dom/client')

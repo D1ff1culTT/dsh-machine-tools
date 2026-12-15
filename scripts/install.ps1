@@ -126,12 +126,6 @@ function Get-DependencySpec($manifest, [string]$name) {
   if ($null -eq $prop) { return $null }
   return [string]$prop.Value
 }
-function Set-DependencySpec($manifest, [string]$name, [string]$spec) {
-  if ($null -eq $manifest.PSObject.Properties['dependencies']) {
-    $manifest | Add-Member -MemberType NoteProperty -Name 'dependencies' -Value ([pscustomobject]@{}) -Force
-  }
-  $manifest.dependencies | Add-Member -MemberType NoteProperty -Name $name -Value $spec -Force
-}
 function Remove-DependencySpec($manifest, [string]$name) {
   if ($null -eq $manifest -or $null -eq $manifest.dependencies) { return }
   if ($null -ne $manifest.dependencies.PSObject.Properties[$name]) {

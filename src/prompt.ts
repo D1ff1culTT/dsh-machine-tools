@@ -34,11 +34,16 @@ export interface RenderOptions {
 
 /**
  * Collapse every whitespace run (including newlines) to one space.
+ *
+ * The ledger is user-editable JSON: the parser rejects a non-string field, but
+ * this runs on every prompt assembly and a crash here would take down the whole
+ * request, so it coerces instead of trusting the static type.
+ *
  * @param value - raw text from the ledger.
  * @returns one line with no embedded newlines.
  */
-export function singleLine(value: string): string {
-  return value.replace(/\s+/g, ' ').trim()
+export function singleLine(value: unknown): string {
+  return String(value).replace(/\s+/g, ' ').trim()
 }
 
 /**

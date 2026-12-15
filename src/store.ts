@@ -15,6 +15,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises'
 import { watchFile, unwatchFile } from 'node:fs'
 import { dirname } from 'node:path'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import { isSafeEntryId } from './normalize.js'
 import { emptyDocument, TOOL_KINDS, TOOL_SOURCES } from './types.js'
 import type { LedgerDocument, ToolEntry } from './types.js'
 
@@ -62,7 +63,10 @@ export function parseDocument(text: string): LedgerDocument {
   }
   const entries: Record<string, ToolEntry> = {}
   for (const [id, raw] of Object.entries(rawEntries as Record<string, unknown>)) {
-    if (typeof raw !== 'object' || raw === null) {
+    if (!isSafeEntryId(id)) {
+      throw new Error(`ledger entry ${JSON.stringify(id)} uses an unsafe id`)
+    }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       throw new Error(`ledger entry ${JSON.stringify(id)} is not an object`)
     }
     const entry = raw as Partial<ToolEntry>
@@ -82,6 +86,18 @@ export function parseDocument(text: string): LedgerDocument {
       if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) {
         throw new Error(`ledger entry ${JSON.stringify(id)} has a non-numeric ${key}`)
       }
+    }
+    // The prompt renderer calls string methods on these fields, so a hand-edited
+    // ledger holding a number here would throw during prompt assembly and break
+    // every session's request. Refuse it at the boundary instead.
+    for (const key of ['install', 'version', 'path', 'notes', 'sessionId'] as const) {
+      const value = entry[key]
+      if (value !== undefined && typeof value !== 'string') {
+        throw new Error(`ledger entry ${JSON.stringify(id)} has a non-string ${key}`)
+      }
+    }
+    if (entry.available !== undefined && typeof entry.available !== 'boolean') {
+      throw new Error(`ledger entry ${JSON.stringify(id)} has a non-boolean available`)
     }
     const optional = <K extends 'install' | 'version' | 'path' | 'notes' | 'sessionId' | 'verifiedAt' | 'available'>(
       key: K,
@@ -117,6 +133,23 @@ export function parseDocument(text: string): LedgerDocument {
 /** Sort entries for display: most recently touched first, id as the tie-break. */
 export function sortEntries(entries: Iterable<ToolEntry>): ToolEntry[] {
   return [...entries].sort((a, b) => (b.updatedAt - a.updatedAt) || a.id.localeCompare(b.id))
+}
+
+/**
+ * Read one own entry by key.
+ *
+ * `entries[id]` alone would answer with `Object.prototype` members for ids like
+ * `constructor` or `toString`: the caller would then treat a function as a
+ * stored entry and merge a patch onto it, writing a stub that fails the next
+ * parse. Own-property lookup closes that off while still addressing a real
+ * own entry that happens to carry such a name.
+ *
+ * @param entries - the document's entry map.
+ * @param id - candidate key.
+ * @returns the stored entry, or undefined when the id is absent.
+ */
+function ownEntry(entries: Record<string, ToolEntry>, id: string): ToolEntry | undefined {
+  return Object.hasOwn(entries, id) ? entries[id] : undefined
 }
 
 /**
@@ -238,6 +271,9 @@ export class LedgerStore {
    * @returns the committed document and the stored entry.
    */
   async put(entry: ToolEntry): Promise<LedgerWriteResult> {
+    if (!isSafeEntryId(entry.id)) {
+      throw new Error(`refusing to store an entry under the unsafe id ${JSON.stringify(entry.id)}`)
+    }
     const result = await this.mutate(document => {
       const document2: LedgerDocument = {
         version: 1,
@@ -256,7 +292,7 @@ export class LedgerStore {
    */
   async remove(id: string): Promise<ToolEntry | undefined> {
     const result = await this.mutate(document => {
-      const existing = document.entries[id]
+      const existing = ownEntry(document.entries, id)
       if (existing === undefined) return { document, value: undefined }
       const entries = { ...document.entries }
       delete entries[id]
@@ -276,6 +312,11 @@ export class LedgerStore {
    * @returns the committed document.
    */
   async putMany(entries: readonly ToolEntry[]): Promise<LedgerDocument> {
+    for (const entry of entries) {
+      if (!isSafeEntryId(entry.id)) {
+        throw new Error(`refusing to store an entry under the unsafe id ${JSON.stringify(entry.id)}`)
+      }
+    }
     const result = await this.mutate(document => {
       const next = { ...document.entries }
       for (const entry of entries) next[entry.id] = entry
@@ -298,8 +339,11 @@ export class LedgerStore {
    * @returns whether it was inserted, plus the committed document.
    */
   async create(entry: ToolEntry): Promise<{ created: boolean; document: LedgerDocument }> {
+    if (!isSafeEntryId(entry.id)) {
+      throw new Error(`refusing to store an entry under the unsafe id ${JSON.stringify(entry.id)}`)
+    }
     const result = await this.mutate(document => {
-      if (document.entries[entry.id] !== undefined) {
+      if (ownEntry(document.entries, entry.id) !== undefined) {
         return { document, value: false }
       }
       return {
@@ -318,7 +362,7 @@ export class LedgerStore {
    */
   async update(id: string, change: (entry: ToolEntry) => ToolEntry): Promise<{ entry: ToolEntry | undefined; document: LedgerDocument }> {
     const result = await this.mutate(document => {
-      const existing = document.entries[id]
+      const existing = ownEntry(document.entries, id)
       if (existing === undefined) return { document, value: undefined }
       const next = change(existing)
       return {
@@ -347,7 +391,7 @@ export class LedgerStore {
       const entries = { ...document.entries }
       let changed = false
       for (const finding of results) {
-        const existing = entries[finding.id]
+        const existing = ownEntry(entries, finding.id)
         if (existing === undefined) continue
         entries[finding.id] = {
           ...existing,

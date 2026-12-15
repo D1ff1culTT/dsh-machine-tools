@@ -89,3 +89,16 @@ test('singleLine collapses whitespace runs', () => {
   assert.equal(singleLine('  a\n\tb   c  '), 'a b c')
   assert.equal(singleLine('\r\n'), '')
 })
+
+test('a non-string field from a hand-edited ledger cannot crash the prompt', () => {
+  // The loaded type says string, but the file is user-editable JSON; an entry
+  // read through a cast must not make prompt assembly throw.
+  const text = renderLedgerSection(doc(entry('x', {
+    version: 3,
+    summary: { text: 'object' },
+    install: 7,
+  })), { maxEntries: 10, maxChars: 1000 })
+  assert.match(text, /- x v3 \(cli\): \[object Object\]/)
+  // `singleLine` must tolerate a non-string input rather than call .replace on it.
+  assert.equal(singleLine(42), '42')
+})

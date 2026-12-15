@@ -94,7 +94,7 @@ export const CSS = `
   font-family: var(--dsw-font-mono, ui-monospace, monospace);
   font-size: 12px;
   line-height: 18px;
-  color: var(--dsw-alias-label-primary-dimmed);
+  color: var(--dsw-alias-label-dimmed);
   word-break: break-all;
 }
 .mt-tags { display: flex; gap: 6px; flex-wrap: wrap; }

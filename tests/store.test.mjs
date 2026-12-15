@@ -102,3 +102,32 @@ test('sortEntries orders newest first then by id', () => {
   const sorted = sortEntries([entry('b', { updatedAt: 1 }), entry('a', { updatedAt: 2 }), entry('c', { updatedAt: 2 })])
   assert.deepEqual(sorted.map(e => e.id), ['a', 'c', 'b'])
 })
+
+test('a prototype-member id is refused by every entry point', async (t) => {
+  const store = new LedgerStore(await tempFile(t))
+  // `entries.constructor` is Object, not a stored entry: writing under such a
+  // key would either collide with the prototype or write a stub the next parse
+  // rejects. Refuse the id at the boundary instead.
+  await assert.rejects(() => store.create(entry('constructor')), /unsafe id/)
+  await assert.rejects(() => store.put(entry('__proto__')), /unsafe id/)
+  assert.equal((await store.update('toString', existing => existing)).entry, undefined)
+  assert.equal(await store.remove('__proto__'), undefined)
+})
+
+test('a document whose entries carry prototype-member keys is refused', () => {
+  assert.throws(
+    () => parseDocument('{"version":1,"entries":{"constructor":{"name":"a","summary":"b"}}}'),
+    /unsafe id/,
+  )
+})
+
+test('non-string optional fields are refused instead of breaking prompt assembly', () => {
+  assert.throws(
+    () => parseDocument('{"version":1,"entries":{"a":{"name":"a","summary":"b","version":1}}}'),
+    /non-string version/,
+  )
+  assert.throws(
+    () => parseDocument('{"version":1,"entries":{"a":{"name":"a","summary":"b","available":"yes"}}}'),
+    /non-boolean available/,
+  )
+})

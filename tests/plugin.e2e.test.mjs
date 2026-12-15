@@ -56,7 +56,7 @@ async function boot(t) {
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime, { mode: 'native' })
   ctx.reflect.provide('webServer', webServer)
-  await ctx.plugin(MachineTools, { file, prompt: { enabled: true, maxEntries: 10, maxChars: 2000 }, detectInstalls: false, routePrefix: '/machine-tools' })
+  await ctx.plugin(MachineTools, { file, prompt: { enabled: true, maxEntries: 10, maxChars: 2000 }, detectInstalls: false })
 
   return { ctx, file, base: `http://127.0.0.1:${port}/machine-tools` }
 }
@@ -210,25 +210,65 @@ function rawRequest(url, headers) {
   })
 }
 
-test('the "this session" counter follows the session query', async (t) => {
+test('the "this session" counter survives a mutation response', async (t) => {
   const { ctx, base } = await boot(t)
-  // Two sessions declare one tool each; the counter is per querying session.
+  // Declare through the tool as a real session id, so "mine" has something to count.
   await ctx.tools.execute({
     callId: 'a', name: 'machine_tools',
     arguments: { action: 'declare', name: 'alpha', summary: 'one' },
     signal: AbortSignal.timeout(5000),
+    agent: { session: { id: 'session-a' } },
   })
   const withSession = await json(`${base}/entries?session=session-a`)
-  assert.equal(withSession.body.stats.mine, 0)
+  assert.equal(withSession.body.stats.mine, 1)
   // A UI-created entry has no session id, so it never counts as "mine".
-  await json(`${base}/entries`, {
+  const created = await json(`${base}/entries?session=session-a`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ name: 'beta', summary: 'two' }),
   })
-  const stillZero = await json(`${base}/entries?session=session-a`)
-  assert.equal(stillZero.body.stats.mine, 0)
-  assert.equal(stillZero.body.stats.total, 2)
+  assert.equal(created.body.stats.mine, 1, 'the POST response keeps the session counter')
+  // Every write response must carry the session back: the dialog replaces its
+  // whole view with the response, so a dropped `session` resets "mine" to 0.
+  const patched = await json(`${base}/entries/alpha?session=session-a`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ version: '1.0' }),
+  })
+  assert.equal(patched.body.stats.mine, 1, 'PATCH response keeps the session counter')
+  const verified = await json(`${base}/verify?session=session-a`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  assert.equal(verified.body.stats.mine, 1, 'verify response keeps the session counter')
+  const deleted = await json(`${base}/entries/beta?session=session-a`, { method: 'DELETE' })
+  assert.equal(deleted.body.stats.mine, 1, 'DELETE response keeps the session counter')
+})
+
+test('a prototype-member id is rejected, never written', async (t) => {
+  const { base } = await boot(t)
+  // Neither PATCH nor DELETE may reach an Object.prototype member, let alone
+  // write a stub entry that later fails to parse.
+  const patched = await json(`${base}/entries/constructor`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ version: '1' }),
+  })
+  assert.equal(patched.status, 404)
+  const deleted = await json(`${base}/entries/__proto__`, { method: 'DELETE' })
+  assert.equal(deleted.status, 404)
+  const list = await json(`${base}/entries`)
+  assert.equal(list.status, 200)
+  assert.deepEqual(list.body.entries, [])
+})
+
+test('a non-object JSON body is a 400, not a 500', async (t) => {
+  const { base } = await boot(t)
+  for (const body of ['null', '[]', '"text"', '5']) {
+    const response = await json(`${base}/entries`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    })
+    assert.equal(response.status, 400, `body ${body} should be a 400`)
+  }
 })
 
 test('the HTTP surface rejects a rebound Host header', async (t) => {
